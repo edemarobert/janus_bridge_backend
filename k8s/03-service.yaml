@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: janus-gateway
+  namespace: janus-bridge
+  labels:
+    app: janus-gateway
+spec:
+  type: ClusterIP
+  selector:
+    app: janus-gateway
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+    protocol: TCP
+  - name: metrics
+    port: 9090
+    targetPort: metrics
+    protocol: TCP
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: janus-gateway-headless
+  namespace: janus-bridge
+  labels:
+    app: janus-gateway
+spec:
+  type: ClusterIP
+  clusterIP: None
+  selector:
+    app: janus-gateway
+  ports:
+  - name: http
+    port: 8080
+    targetPort: http
+    protocol: TCP

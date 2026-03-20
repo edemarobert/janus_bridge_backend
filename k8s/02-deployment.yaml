@@ -1,0 +1,115 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: janus-gateway
+  namespace: janus-bridge
+  labels:
+    app: janus-gateway
+    version: v1
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: janus-gateway
+  template:
+    metadata:
+      labels:
+        app: janus-gateway
+        version: v1
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: janus-gateway
+      containers:
+      - name: gateway
+        image: janus-bridge/janus-gateway:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+        - name: metrics
+          containerPort: 9090
+          protocol: TCP
+        
+        env:
+        - name: PORT
+          value: "8080"
+        - name: REDIS_ADDR
+          valueFrom:
+            configMapKeyRef:
+              name: janus-gateway-config
+              key: REDIS_ADDR
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: janus-gateway-secrets
+              key: JWT_SECRET
+        - name: JWT_ISSUER
+          valueFrom:
+            configMapKeyRef:
+              name: janus-gateway-config
+              key: JWT_ISSUER
+        - name: MAINFRAME_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: janus-gateway-config
+              key: MAINFRAME_HOST
+        - name: MAINFRAME_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: janus-gateway-config
+              key: MAINFRAME_PORT
+        
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 10
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
+        
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 2
+        
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          capDrop:
+            - ALL
+
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - janus-gateway
+              topologyKey: kubernetes.io/hostname
